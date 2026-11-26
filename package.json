@@ -2,11 +2,13 @@
   "name": "wawerski-killer",
   "version": "1.0.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev",
     "party": "next build && next start -H 0.0.0.0 -p 3000",
     "build": "next build",
-    "start": "next start -H 0.0.0.0 -p 3000"
+    "start": "next start -H 0.0.0.0 -p 3000",
+    "test": "node --test"
   },
   "dependencies": {
     "@upstash/redis": "^1.41.1",

@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "./toast";
+import Rules from "./rules";
+import Finale from "./finale";
 
 const TOKEN_KEY = "killer-token";
 const LAST_TARGET_KEY = "killer-last-target";
@@ -101,7 +103,7 @@ function JoinForm({ onJoined }) {
       if (!res.ok) toast(json.error || "Coś poszło nie tak.", "error");
       else {
         onJoined(json.token);
-        toast("Zapisano! Czekaj na losowanie.", "success");
+        toast("Zapisano", "success");
       }
     } catch {
       toast("Brak połączenia z serwerem.", "error");
@@ -125,27 +127,45 @@ function Status({ data, token, refresh }) {
   if (data.phase === "over" && data.inGame) {
     const iWon = data.winner === data.name;
     return (
+      <>
+        <div className="panel center">
+          <div className="big">{iWon ? "Wygrywasz!" : `Wygrywa ${data.winner}`}</div>
+          <p className="sub">Twoje zabójstwa: {data.kills}</p>
+        </div>
+        <Finale finale={data.finale} />
+      </>
+    );
+  }
+
+  if (data.phase === "over") {
+    return (
       <div className="panel center">
-        <div className="big">{iWon ? "Wygrałeś! 🏆" : `Wygrywa ${data.winner}`}</div>
-        <p className="sub">Twoje zabójstwa: {data.kills}</p>
+        <div className="mid">Ta runda już się skończyła</div>
+        <p className="sub">Wygrywa {data.winner}. Zagrasz w następnej.</p>
       </div>
     );
   }
 
   if (data.phase === "join" || !data.inGame) {
+    const late = data.phase === "game";
     return (
-      <div className="panel center">
-        <p className="sub">Cześć {data.name}!</p>
-        <div className="mid">Jesteś w grze ✓</div>
-        <p className="sub">Czekaj na losowanie. Cel pojawi się tutaj sam.</p>
-      </div>
+      <>
+        <div className="panel center">
+          <p className="sub serif">Cześć, {data.name}</p>
+          <div className="mid">{late ? "Gra już trwa" : "Zapis przyjęty"}</div>
+          <p className="sub serif">
+            {late ? "Organizator zaraz wpuści cię do gry. Cel pojawi się tutaj sam." : "Czekaj na losowanie. Cel pojawi się tutaj sam."}
+          </p>
+        </div>
+        <Rules />
+      </>
     );
   }
 
   if (!data.alive) {
     return (
       <div className="panel center">
-        <div className="big">Odpadłeś 💀</div>
+        <div className="big">Odpadasz</div>
         <p className="sub">Twoje zabójstwa: {data.kills}</p>
         <p className="sub">W grze zostało: {data.aliveCount} z {data.total}</p>
       </div>
@@ -243,6 +263,7 @@ function Alive({ data, token, refresh }) {
           </div>
         )}
       </div>
+      <Rules />
     </>
   );
 }

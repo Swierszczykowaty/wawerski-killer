@@ -2,16 +2,22 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useToast } from "../toast";
+import Finale from "../finale";
+import AdminHeader from "./nav";
 
 const PIN_KEY = "killer-admin-pin";
 
 const SUCCESS = {
-  draw: () => "Cele wylosowane!",
+  draw: () => "Cele wylosowane",
   kill: (name) => `${name} odpada`,
   remove: (name) => `Usunięto: ${name}`,
+  admit: (name) => `${name} dołącza do gry`,
+  undo: (_, json) => `Cofnięto – ${json.victim} wraca do gry`,
   newRound: () => "Nowa runda – można losować",
   clear: () => "Wszystko wyczyszczone",
 };
+
+const clock = (ts) => new Date(ts).toLocaleTimeString("pl-PL", { hour: "2-digit", minute: "2-digit" });
 
 export default function Admin() {
   const toast = useToast();
@@ -66,12 +72,12 @@ export default function Admin() {
       const res = await fetch("/api/admin", {
         method: "POST",
         headers: { "Content-Type": "application/json", "x-admin-pin": pin },
-        body: JSON.stringify({ action, id, origin: data?.joinUrl }),
+        body: JSON.stringify({ action, id }),
       });
       const json = await res.json();
       if (!res.ok) toast(json.error || "Błąd", "error");
       else if (action === "recoveryToken") setRecovery({ ...json, name });
-      else if (SUCCESS[action]) toast(SUCCESS[action](name), "success");
+      else if (SUCCESS[action]) toast(SUCCESS[action](name, json), "success");
     } catch {
       toast("Brak połączenia z serwerem", "error");
     }
@@ -113,20 +119,21 @@ export default function Admin() {
       </main>
     );
 
-  const ranking = [...data.players].sort((a, b) => b.alive - a.alive || b.kills - a.kills || a.name.localeCompare(b.name, "pl"));
-  const aliveCount = data.players.filter((p) => p.alive).length;
+  const playing = data.players.filter((p) => p.inGame);
+  const waiting = data.players.filter((p) => !p.inGame);
+  const ranking = [...playing].sort((a, b) => b.alive - a.alive || b.kills - a.kills || a.name.localeCompare(b.name, "pl"));
+  const aliveCount = playing.filter((p) => p.alive).length;
 
   return (
     <main>
-      <h1>WAWERSKI KILLER</h1>
-      <p className="sub">Panel organizatora</p>
+      <AdminHeader title="Panel organizatora" />
 
       {loadError && <p className="error">{loadError}</p>}
 
       {recovery && (
         <div className="panel center">
           <h2>Link odzyskania: {recovery.name}</h2>
-          <p className="sub">Niech {recovery.name} zeskanuje kod swoim telefonem. Nie otwieraj go sam – zobaczyłbyś cel tej osoby.</p>
+          <p className="sub">Niech {recovery.name} zeskanuje kod swoim telefonem. Nie otwieraj go na swoim telefonie – zobaczysz cel tej osoby.</p>
           <img src={recovery.qr} alt="QR" className="qr" />
           <div className="row" style={{ justifyContent: "center", marginTop: 16 }}>
             <button className="btn ghost" onClick={() => setRecovery(null)}>
@@ -142,9 +149,7 @@ export default function Admin() {
             <img src={data.qr} alt="QR do zapisów" className="qr" />
             <div>
               <h2>Zeskanuj i zapisz się</h2>
-              <div className="url">{data.joinUrl}</div>
-              {data.otherUrls.length > 0 && <p className="hint">Inne adresy laptopa: {data.otherUrls.join(", ")}</p>}
-            </div>
+              <div className="url">{data.joinUrl}</div>            </div>
           </div>
 
           <div className="panel">
@@ -169,10 +174,32 @@ export default function Admin() {
 
       {data.phase !== "join" && (
         <>
-          {data.phase === "over" && <div className="panel winner">🏆 Wygrywa {data.winner}!</div>}
+          {data.phase === "over" && <div className="panel winner">Wygrywa {data.winner}</div>}
+
+          {waiting.length > 0 && (
+            <div className="panel">
+              <h2>{data.phase === "game" ? "Czekają na wejście" : "Zagrają w następnej rundzie"}</h2>
+              {waiting.map((p) => (
+                <div className="prow" key={p.id}>
+                  <b>{p.name}</b>
+                  <div className="actions">
+                    {data.phase === "game" && (
+                      <button className="btn small" onClick={() => act("admit", p.id)}>
+                        Wpuść do gry
+                      </button>
+                    )}
+                    <button className="btn ghost small" onClick={() => act("remove", p.id, true)}>
+                      {isConfirm("remove", p.id) ? "Na pewno?" : "Usuń"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
           <div className="panel">
             <h2>
-              W grze: {aliveCount} / {data.players.length}
+              W grze: {aliveCount} / {playing.length}
             </h2>
             <table className="score">
               <thead>
@@ -205,7 +232,18 @@ export default function Admin() {
                 ))}
               </tbody>
             </table>
+            {data.lastKill && (
+              <div className="row" style={{ marginTop: 20 }}>
+                <button className="btn ghost small" onClick={() => act("undo", null, true)}>
+                  {isConfirm("undo")
+                    ? `${data.lastKill.victim} wraca do gry – potwierdź`
+                    : `Cofnij ostatnie: ${data.lastKill.victim} (${clock(data.lastKill.at)})`}
+                </button>
+              </div>
+            )}
           </div>
+
+          <Finale finale={data.finale} />
         </>
       )}
 
