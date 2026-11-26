@@ -1,14 +1,24 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useToast } from "../toast";
 
 const PIN_KEY = "killer-admin-pin";
 
+const SUCCESS = {
+  draw: () => "Cele wylosowane!",
+  kill: (name) => `${name} odpada`,
+  remove: (name) => `Usunięto: ${name}`,
+  newRound: () => "Nowa runda – można losować",
+  clear: () => "Wszystko wyczyszczone",
+};
+
 export default function Admin() {
+  const toast = useToast();
   const [pin, setPin] = useState(null);
   const [pinInput, setPinInput] = useState("");
   const [data, setData] = useState(null);
-  const [error, setError] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [confirm, setConfirm] = useState(null); // "action:id" czekające na drugie kliknięcie
   const [recovery, setRecovery] = useState(null);
 
@@ -22,20 +32,24 @@ export default function Admin() {
 
   const load = useCallback(async () => {
     if (!pin) return;
-    const res = await fetch("/api/admin", { headers: { "x-admin-pin": pin }, cache: "no-store" });
-    if (res.status === 401) {
-      setError("Zły PIN.");
-      setPin("");
-      try {
-        localStorage.removeItem(PIN_KEY);
-      } catch {}
-      return;
+    try {
+      const res = await fetch("/api/admin", { headers: { "x-admin-pin": pin }, cache: "no-store" });
+      if (res.status === 401) {
+        toast("Zły PIN", "error");
+        setPin("");
+        try {
+          localStorage.removeItem(PIN_KEY);
+        } catch {}
+        return;
+      }
+      const json = await res.json();
+      if (!res.ok) return setLoadError(json.error || "Błąd serwera");
+      setLoadError("");
+      setData(json);
+    } catch {
+      setLoadError("Brak połączenia z serwerem");
     }
-    const json = await res.json();
-    if (!res.ok) return setError(json.error || "Błąd serwera");
-    setError("");
-    setData(json);
-  }, [pin]);
+  }, [pin, toast]);
 
   useEffect(() => {
     load();
@@ -47,15 +61,20 @@ export default function Admin() {
     const k = `${action}:${id || ""}`;
     if (needsConfirm && confirm !== k) return setConfirm(k);
     setConfirm(null);
-    setError("");
-    const res = await fetch("/api/admin", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "x-admin-pin": pin },
-      body: JSON.stringify({ action, id, origin: data?.joinUrl }),
-    });
-    const json = await res.json();
-    if (!res.ok) setError(json.error || "Błąd");
-    if (action === "recoveryToken" && res.ok) setRecovery({ ...json, name: data.players.find((p) => p.id === id)?.name });
+    const name = data?.players.find((p) => p.id === id)?.name;
+    try {
+      const res = await fetch("/api/admin", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-admin-pin": pin },
+        body: JSON.stringify({ action, id, origin: data?.joinUrl }),
+      });
+      const json = await res.json();
+      if (!res.ok) toast(json.error || "Błąd", "error");
+      else if (action === "recoveryToken") setRecovery({ ...json, name });
+      else if (SUCCESS[action]) toast(SUCCESS[action](name), "success");
+    } catch {
+      toast("Brak połączenia z serwerem", "error");
+    }
     load();
   }
 
@@ -74,23 +93,25 @@ export default function Admin() {
             try {
               localStorage.setItem(PIN_KEY, pinInput);
             } catch {}
-            setError("");
             setPin(pinInput);
           }}
         >
           <h2>Panel organizatora</h2>
-          <label>PIN</label>
-          <input type="password" value={pinInput} onChange={(e) => setPinInput(e.target.value)} autoFocus />
+          <input type="password" value={pinInput} onChange={(e) => setPinInput(e.target.value)} placeholder="PIN" autoFocus />
           <button className="btn full" style={{ marginTop: 16 }}>
             Wejdź
           </button>
-          {error && <p className="error">{error}</p>}
         </form>
       </main>
     );
   }
 
-  if (!data) return <main><p className={error ? "error" : "sub"}>{error || "Ładowanie…"}</p></main>;
+  if (!data)
+    return (
+      <main>
+        <p className={loadError ? "error" : "sub"}>{loadError || "Ładowanie…"}</p>
+      </main>
+    );
 
   const ranking = [...data.players].sort((a, b) => b.alive - a.alive || b.kills - a.kills || a.name.localeCompare(b.name, "pl"));
   const aliveCount = data.players.filter((p) => p.alive).length;
@@ -100,12 +121,12 @@ export default function Admin() {
       <h1>WAWERSKI KILLER</h1>
       <p className="sub">Panel organizatora</p>
 
-      {error && <p className="error">{error}</p>}
+      {loadError && <p className="error">{loadError}</p>}
 
       {recovery && (
         <div className="panel center">
           <h2>Link odzyskania: {recovery.name}</h2>
-          <p className="sub">Niech {recovery.name} zeskanuje kod swoim telefonem. Nie otwieraj go sam – zobaczyłbyś jego cel.</p>
+          <p className="sub">Niech {recovery.name} zeskanuje kod swoim telefonem. Nie otwieraj go sam – zobaczyłbyś cel tej osoby.</p>
           <img src={recovery.qr} alt="QR" className="qr" />
           <div className="row" style={{ justifyContent: "center", marginTop: 16 }}>
             <button className="btn ghost" onClick={() => setRecovery(null)}>
@@ -123,7 +144,6 @@ export default function Admin() {
               <h2>Zeskanuj i zapisz się</h2>
               <div className="url">{data.joinUrl}</div>
               {data.otherUrls.length > 0 && <p className="hint">Inne adresy laptopa: {data.otherUrls.join(", ")}</p>}
-              <p className="sub">Telefony muszą być w tej samej sieci Wi-Fi co laptop.</p>
             </div>
           </div>
 
@@ -169,16 +189,16 @@ export default function Admin() {
                     <td>{p.name}</td>
                     <td className={p.alive ? "alive" : "deadtxt"}>{p.alive ? "w grze" : "odpadł(a)"}</td>
                     <td>{p.kills}</td>
-                    <td className="actions">
+                    <td>
                       {p.alive && data.phase === "game" && (
-                        <>
+                        <div className="actions">
                           <button className="btn ghost small" onClick={() => act("kill", p.id, true)}>
                             {isConfirm("kill", p.id) ? "Na pewno?" : "Odpadł(a)"}
                           </button>
                           <button className="btn ghost small" onClick={() => act("recoveryToken", p.id)}>
                             Link odzyskania
                           </button>
-                        </>
+                        </div>
                       )}
                     </td>
                   </tr>
