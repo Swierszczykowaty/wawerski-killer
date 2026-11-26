@@ -36,7 +36,7 @@ export default function Player() {
   }, []);
 
   const refresh = useCallback(async () => {
-    if (!token) return;
+    if (!token || document.hidden) return; // nie odpytuj, gdy ekran telefonu jest wygaszony
     try {
       const res = await fetch("/api/me", { headers: { "x-token": token }, cache: "no-store" });
       if (res.status === 404) {
@@ -52,8 +52,12 @@ export default function Player() {
 
   useEffect(() => {
     refresh();
-    const id = setInterval(refresh, 3000);
-    return () => clearInterval(id);
+    const id = setInterval(refresh, 4000);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      clearInterval(id);
+      document.removeEventListener("visibilitychange", refresh);
+    };
   }, [refresh]);
 
   if (token === undefined) return null;

@@ -31,7 +31,10 @@ export default function Admin() {
       } catch {}
       return;
     }
-    setData(await res.json());
+    const json = await res.json();
+    if (!res.ok) return setError(json.error || "Błąd serwera");
+    setError("");
+    setData(json);
   }, [pin]);
 
   useEffect(() => {
@@ -87,7 +90,7 @@ export default function Admin() {
     );
   }
 
-  if (!data) return <main><p className="sub">Ładowanie…</p></main>;
+  if (!data) return <main><p className={error ? "error" : "sub"}>{error || "Ładowanie…"}</p></main>;
 
   const ranking = [...data.players].sort((a, b) => b.alive - a.alive || b.kills - a.kills || a.name.localeCompare(b.name, "pl"));
   const aliveCount = data.players.filter((p) => p.alive).length;
