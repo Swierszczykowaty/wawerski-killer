@@ -70,13 +70,16 @@ export default function Player() {
     <main className="narrow player">
       <h1>WAWERSKI KILLER</h1>
       {!token && (
-        <JoinForm
-          onJoined={(t) => {
-            setLS(TOKEN_KEY, t);
-            setLS(LAST_TARGET_KEY, null);
-            setToken(t);
-          }}
-        />
+        <>
+          <JoinForm
+            onJoined={(t) => {
+              setLS(TOKEN_KEY, t);
+              setLS(LAST_TARGET_KEY, null);
+              setToken(t);
+            }}
+          />
+          <Rules />
+        </>
       )}
       {token && !data && <p className="sub">Łączenie…</p>}
       {token && data && <Status data={data} token={token} refresh={refresh} />}
